@@ -1,0 +1,12 @@
+{
+  "propertyId": "PR1234567890abcdef",
+  "credentials": {
+    "clientId": "your-client-id",
+    "clientSecret": "your-client-secret",
+    "orgId": "YOUR_ORG_ID@AdobeOrg",
+    "scopes": ["openid", "AdobeID", "read_organizations"]
+  },
+  "environment": {
+    "reactorUrl": "https://reactor.adobe.io"
+  }
+}

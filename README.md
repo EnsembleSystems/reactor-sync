@@ -1,79 +1,177 @@
 # reactor-sync
 
-:warning: **This repo is no longer maintained** Due to time constraints, I am no longer maintaining this repository any longer.  I'm archiving it and leaving it read-only so that you can use it as an example of how you might implement something like this on your own.  Feel free to fork and modify it to your needs.
+Command line tool for syncing Adobe Launch (AEP Tags) configuration between a local filesystem and the Reactor API.
 
-Command line tool for syncing data to and from Adobe Launch to a local directory.
+Forked from the archived Adobe tool and modernized: rewritten in TypeScript, migrated from deprecated JWT auth to OAuth Server-to-Server, dependencies updated, and code deduplicated.
 
-## Usage
+## Prerequisites
 
-Before running the sync tool, you must first have [Node.js](https://nodejs.org/en/) installed on your computer. Your npm version (npm comes bundled with Node.js) will need to be at least 10.15.0. You can check the installed version by running the following command from a command line:
-                                                                                                      
-```
-npm -v
-```
+- [Node.js](https://nodejs.org/) >= 18
+- An Adobe Developer Console project with **OAuth Server-to-Server** credentials that have access to the Reactor (Launch) APIs
+- An existing Launch property to sync with
 
-You will also need to be authorized to use the Launch APIs. This is done by first creating an integration through Adobe I/O. Please see the [Access Tokens Guide](https://developer.adobelaunch.com/api/guides/access_tokens/) for detailed steps on creating an integration and procuring api access rights.
+## Configuration
 
-Finally, you must first have created a property in Adobe Launch to sync with and have a settings file that has all of your integration and environment settings. 
+Create a `.reactor-settings.json` file in your project root (see [`.reactor-settings.example.json`](.reactor-settings.example.json) for reference):
 
-Once you have a property ready to sync, have a settings file, and have an integraton created through Adobe I/O that can access the Adobe Launch APIs, you can use the bootstrapper tool in either a question-answer format or by passing information through command line arguments.
-
-### Command Line commands
-
-There are 2 different commands that this tool comes with:
-
-#### sync
-
-The first command is `sync`.  You can use it as follows:
-
-```
-npx @adobe/reactor-sync sync
-```
-
-This is the default command so you can also run this tool without specifying the sync command:
-
-```
-npx @adobe/reactor-sync
+```json
+{
+  "propertyId": "PR1234567890abcdef",
+  "credentials": {
+    "clientId": "your-client-id",
+    "clientSecret": "your-client-secret",
+    "orgId": "YOUR_ORG_ID@AdobeOrg",
+    "scopes": ["openid", "AdobeID", "read_organizations"]
+  },
+  "environment": {
+    "reactorUrl": "https://reactor.adobe.io"
+  }
+}
 ```
 
-This command will first run a diff of what you have on your local machine and then what is in Launch.  It will calculate what it needs to push and what it needs to pull to your local machine.  Then it will performs those operations on your behalf and get them in sync.  
+| Field | Description |
+|---|---|
+| `propertyId` | The Launch property ID (starts with `PR`) |
+| `credentials.clientId` | OAuth client ID from Adobe Developer Console |
+| `credentials.clientSecret` | OAuth client secret |
+| `credentials.orgId` | Your Adobe Org ID (ends with `@AdobeOrg`) |
+| `credentials.scopes` | OAuth scopes required for Reactor API access |
+| `environment.reactorUrl` | Reactor API base URL |
 
-#### diff
+> **Migrating from JWT?** The old JWT (Service Account) auth was removed by Adobe in January 2025. If you have an old settings file with `integration` and `environment.jwt` fields, the tool will detect it and print migration instructions.
 
-The second command is `diff`.  You can use it as follows:
+## Commands
+
+### sync (default)
 
 ```
-npx @adobe/reactor-sync diff
+reactor-sync sync [--settings path] [--modified] [--behind]
 ```
 
-This command will only run the diff and give you an output of what is different between your local machine and what is in Launch.  It will also give you a better idea of what will happen if you run `sync` before you do so.  
+Diffs the `data/` directory against Launch, then pushes local changes and pulls remote changes to get them in sync.
 
-### Command Line Arguments
+- `--modified` — only push local modifications up to Launch
+- `--behind` — only pull remote changes down from Launch
 
-The named parameters are as follows:
+### diff
 
-##### --settings-path
+```
+reactor-sync diff [--settings path]
+```
 
-The location to save the settings.  The file name should end in ".json".  (defaults to ./reactor-settings.json)
+Shows differences between local files in `data/` and Launch without making any changes. Useful to preview what `sync` would do.
 
-## Suggested Uses
+### pull
 
-This tool can be used in many ways, but here are a few suggested uses:
+```
+reactor-sync pull [--settings path]
+```
 
-- If you are already storing the code that goes into Launch in repositories, this tool will be your best friend.  
-  - Set up a git hook whenever you commit or push code to run reactor-sync.
-  - Set up a git app that keeps thins in sync both to and from your repo using this tool.
-- Setup a workflow of pushing code into Launch without having to copy and past manually
-- Run automated tests to ensure that your code doesn't have any obvious errors.
-- Run transpiles on your code automatically and then automatically sync it into Launch.
-- Run linters or code style enforcement tools to ensure that your code is always clean and you can always point to who is writing code in Launch that doesn't stay to standards. 
+Downloads all resources from the Launch property and writes them to the `data/` directory as JSON files.
 
-If you have other use cases, let me know and I can update this list.
+### Options
 
-### Contributing
+| Option | Description |
+|---|---|
+| `--settings <path>` | Path to settings file (default: `./.reactor-settings.json`) |
+| `-h, --help` | Show help |
+| `--version` | Show version number |
+
+## Local File Layout
+
+All resources are stored under the `data/` directory:
+
+```
+data/
+  {propertyId}/
+    data.json
+    settings.json
+    data_elements/
+      DE123456/
+        data.json
+        settings.json
+        settings.*.js          # extracted custom code
+      _human_readable_name/    # symlink
+    extensions/
+    rules/
+    rule_components/
+    environments/
+```
+
+## Development
+
+### Setup
+
+```bash
+npm install
+```
+
+### Build
+
+```bash
+npm run build
+```
+
+Produces `dist/cli.js` — a single ESM bundle with shebang, ready to run directly.
+
+### Run locally
+
+```bash
+# After building
+node dist/cli.js --help
+node dist/cli.js diff --settings .reactor-settings.json
+node dist/cli.js pull --settings .reactor-settings.json
+node dist/cli.js sync --settings .reactor-settings.json
+```
+
+### Watch mode
+
+```bash
+npm run dev
+```
+
+### Project structure
+
+```
+src/
+  cli.ts                        # CLI entry point (yargs)
+  types/
+    resource.ts                 # Types, interfaces, RESOURCE_TYPE_CONFIG map
+    reactor-sdk.d.ts            # Type declarations for @adobe/reactor-sdk
+  auth/
+    oauth.ts                    # OAuth Server-to-Server token
+  config/
+    settings.ts                 # Load/validate .reactor-settings.json
+  reactor/
+    client.ts                   # Initialize @adobe/reactor-sdk
+  commands/
+    diff.ts                     # Diff command handler
+    sync.ts                     # Sync command handler
+    pull.ts                     # Pull command handler
+  diff/
+    compare.ts                  # Core local-vs-remote comparison
+    diff-resource.ts            # Generic diff for any resource type
+    diff-property.ts            # Orchestrator across all resource types
+  sync/
+    update-resource.ts          # Push a resource to Launch
+  io/
+    from-file.ts                # Read resource from local disk
+    to-files.ts                 # Write resource to local disk
+    read-json.ts                # Typed JSON file reader
+  transforms/
+    resolve-transforms.ts       # Determine transforms from extension package
+    apply-transforms.ts         # Extract custom code to files (write)
+    reverse-transforms.ts       # Re-inject custom code from files (read)
+  utils/
+    resource-name.ts            # Resource type to SDK method name
+    object-path.ts              # get/set by dot-path on objects
+    spinner.ts                  # Thin ora wrapper
+```
+
+## Contributing
 
 Contributions are welcomed! Read the [Contributing Guide](CONTRIBUTING.md) for more information.
 
-## Licensing
+## License
 
 This project is licensed under the Apache V2 License. See [LICENSE](LICENSE.md) for more information.
